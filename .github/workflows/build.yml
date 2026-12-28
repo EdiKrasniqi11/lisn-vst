@@ -140,18 +140,26 @@ jobs:
           [ -n "${wh:-}" ] || { note "FAIL: could not read the app window's position"; exit 1; }
           region="$wx,$wy,$ww,$wh"
 
-          # 1. A click at the Midnight pill's top (window 513, 30), inside the 48 px strip: the theme must change.
+          # 1. Clicks. Each must change the brightness of the part of the window it names (x, y, width, height).
+          check_click() {   # name, click x, y in the window, the part to compare
+            screencapture -x -R$((wx + $4)),$((wy + $5)),$6,$7 before.png
+            ./mac-input click $((wx + $2)) $((wy + $3))
+            sleep 1
+            screencapture -x -R$((wx + $4)),$((wy + $5)),$6,$7 after.png
+            before=$(./mac-input lum before.png)
+            after=$(./mac-input lum after.png)
+            if awk -v b="$before" -v a="$after" 'BEGIN { d = a - b; exit ! (d > 10 || d < -10) }'; then
+              note "PASS $1: a click at window ($2, $3) changed it (mean luminance $before -> $after)"
+            else
+              note "FAIL $1: a click at window ($2, $3) did not change it (mean luminance $before -> $after)"; fail=1
+            fi
+          }
+          # "6 stems" near the pill's top, inside the 48 px strip macOS keeps for the title bar: the app must get the click.
+          check_click "6 stems in the strip" 700 30 672 26 45 24
+          # The theme ring beside (i), its centre at (704, 488): the whole window changes.
           screencapture -x -R$region snapshots/mac-app-dusk.png
-          before=$(./mac-input lum snapshots/mac-app-dusk.png)
-          ./mac-input click $((wx + 513)) $((wy + 30))
-          sleep 1
+          check_click "theme ring" 704 488 0 0 $ww $wh
           screencapture -x -R$region snapshots/mac-app-midnight.png
-          after=$(./mac-input lum snapshots/mac-app-midnight.png)
-          if awk -v b="$before" -v a="$after" 'BEGIN { d = a - b; exit ! (d > 10 || d < -10) }'; then
-            note "PASS click: a click at window (513, 30) switched the theme (mean luminance $before -> $after)"
-          else
-            note "FAIL click: a click at window (513, 30) did not switch the theme (mean luminance $before -> $after)"; fail=1
-          fi
 
           # 2. A drag from empty header space inside the strip (window 350, 30) moves the window; 3. so does one below it (350, 54).
           check_drag() {   # name, start y in the window, expected dx, dy
